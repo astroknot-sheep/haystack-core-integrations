@@ -218,3 +218,19 @@ class TestDocumentStoreAsync(
         min_max = await document_store.get_metadata_field_min_max_async("nonexistent_field")
         assert min_max["min"] is None
         assert min_max["max"] is None
+
+    @pytest.mark.parametrize("new_meta", [{"lang": "de"}, {}])
+    async def test_write_documents_async_overwrite_replaces_meta(
+        self, document_store: ChromaDocumentStore, new_meta: dict
+    ):
+        await document_store.write_documents_async(
+            [Document(id="1", content="old", meta={"lang": "en", "draft": True})]
+        )
+
+        new_doc = Document(id="1", content="new", meta=new_meta)
+        assert await document_store.write_documents_async([new_doc], policy=DuplicatePolicy.OVERWRITE) == 1
+
+        docs = await document_store.filter_documents_async()
+        assert len(docs) == 1
+        assert docs[0].content == "new"
+        assert docs[0].meta == new_meta
