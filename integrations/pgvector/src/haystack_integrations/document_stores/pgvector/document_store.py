@@ -1923,6 +1923,9 @@ class PgvectorDocumentStore:
                     else:
                         # Default to text for null values
                         fields_info[field_name] = {"type": "text"}
+                elif fields_info[field_name]["type"] == "integer" and isinstance(field_value, float):
+                    # A field with both ints and floats (e.g. 10 and 12.5) is numeric, not integer
+                    fields_info[field_name] = {"type": "real"}
 
         return fields_info
 
@@ -2016,12 +2019,13 @@ class PgvectorDocumentStore:
                 field_literal,
             )
         elif field_type == "real":
-            # For real (float) fields, cast directly to real
+            # For real (float) fields, cast to double precision. Postgres `real` is a 4-byte float
+            # and would round values like 1734300000.5 to 1734300000.0
             sql_query = SQL(
                 """
                 SELECT 
-                    MIN((meta->>{} )::real) AS min_value,
-                    MAX((meta->>{} )::real) AS max_value
+                    MIN((meta->>{} )::double precision) AS min_value,
+                    MAX((meta->>{} )::double precision) AS max_value
                 FROM {}.{}
                 WHERE meta->>{} IS NOT NULL
                 """  # noqa: W291

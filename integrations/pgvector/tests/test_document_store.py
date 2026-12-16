@@ -428,6 +428,12 @@ def test_analyze_metadata_fields_skips_non_dict_meta():
     assert PgvectorDocumentStore._analyze_metadata_fields_from_records(records) == {}
 
 
+def test_analyze_metadata_fields_int_and_float_values_are_real():
+    records = [{"meta": {"price": 10}}, {"meta": {"price": 12.5}}, {"meta": {"price": 7}}]
+    result = PgvectorDocumentStore._analyze_metadata_fields_from_records(records)
+    assert result == {"price": {"type": "real"}}
+
+
 def test_analyze_metadata_fields_defaults_null_first_value_to_text():
     records = [{"meta": {"tag": None}}, {"meta": {"tag": 42}}]
     result = PgvectorDocumentStore._analyze_metadata_fields_from_records(records)
@@ -758,6 +764,31 @@ def test_get_metadata_field_min_max(document_store: PgvectorDocumentStore):
     # "Ángel" or "Zebra" will be maximum depending on byte encoding
     assert min_max_name["min"] == "Alpha"  # 'A' comes first in ASCII
     assert min_max_name["max"] in ["Ángel", "Zebra"]  # Depends on UTF-8 byte encoding
+
+
+@pytest.mark.integration
+def test_get_metadata_field_min_max_float_keeps_full_precision(document_store: PgvectorDocumentStore):
+    docs = [
+        Document(content="Doc 1", meta={"timestamp": 1734300100.75, "score": 0.987654321}),
+        Document(content="Doc 2", meta={"timestamp": 1734300000.5, "score": 0.123456789}),
+        Document(content="Doc 3", meta={"timestamp": 1734300200.25, "score": 0.5}),
+    ]
+    document_store.write_documents(docs)
+
+    assert document_store.get_metadata_field_min_max("timestamp") == {"min": 1734300000.5, "max": 1734300200.25}
+    assert document_store.get_metadata_field_min_max("score") == {"min": 0.123456789, "max": 0.987654321}
+
+
+@pytest.mark.integration
+def test_get_metadata_field_min_max_mixed_int_and_float(document_store: PgvectorDocumentStore):
+    docs = [
+        Document(content="Doc 1", meta={"price": 10}),
+        Document(content="Doc 2", meta={"price": 12.5}),
+        Document(content="Doc 3", meta={"price": 7}),
+    ]
+    document_store.write_documents(docs)
+
+    assert document_store.get_metadata_field_min_max("price") == {"min": 7, "max": 12.5}
 
 
 @pytest.mark.integration
